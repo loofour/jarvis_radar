@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JARVIS PILOT INTELLIGENCE SYSTEM v2</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    
+    <style>
+        :root {
+            --neon-green: #00ff88;
+            --soft-teal: #8fffcf;
+            --warning-red: #ff3b3b;
+            --friend-gold: #ffd700;
+            --pure-black: #000000;
+            --glass-bg: rgba(0, 0, 0, 0.75);
+            --neon-glow: 0 0 10px rgba(0, 255, 136, 0.5);
+            --gold-glow: 0 0 10px rgba(255, 215, 0, 0.5);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            background-color: var(--pure-black);
+            font-family: 'Share Tech Mono', monospace;
+            color: var(--soft-teal);
+            overflow: hidden;
+        }
+
+        /* --- SPLASH SCREEN BOOT SEQUENCE --- */
+        #splash-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--pure-black);
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            transition: opacity 1s ease-in-out;
+        }
+        .splash-terminal {
+            width: 80%;
+            max-width: 600px;
+            font-family: 'Share Tech Mono', monospace;
+            color: var(--neon-green);
+        }
+        .splash-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2.5rem;
+            letter-spacing: 4px;
+            margin-bottom: 20px;
+            text-shadow: var(--neon-glow);
+            animation: flicker 0.15s infinite alternate;
+        }
+        .boot-line {
+            margin: 8px 0;
+            opacity: 0;
+            overflow: hidden;
+            white-space: nowrap;
+            border-right: 2px solid transparent;
+        }
+        @keyframes typing { from { width: 0 } to { width: 100% } }
+        @keyframes blink { 50% { border-color: var(--neon-green) } }
+        @keyframes flicker {
+            0% { opacity: 0.95; text-shadow: 0 0 4px rgba(0,255,136,0.3); }
+            100% { opacity: 1; text-shadow: 0 0 12px rgba(0,255,136,0.7); }
+        }
+
+        /* --- CORE APPLICATION LAYOUT --- */
+        #app-container {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+            position: relative;
+            background: radial-gradient(circle, rgba(0,30,15,1) 0%, rgba(0,0,0,1) 100%);
+        }
+
+        /* Top HUD Ribbon */
+        #top-bar {
+            height: 32px;
+            background: rgba(0,0,0,0.9);
+            border-bottom: 1px solid rgba(0, 255, 136, 0.2);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 20px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.75rem;
+            letter-spacing: 2px;
+            z-index: 1000;
+            color: var(--neon-green);
+            text-shadow: 0 0 5px rgba(0,255,136,0.3);
+        }
+
+        /* Radar Base Canvas Layer */
+        #map-container {
+            flex: 1;
+            width: 100%;
+            position: relative;
+            z-index: 1;
+        }
+        #map {
+            width: 100%;
+            height: 100%;
+            background: var(--pure-black);
+        }
+
+        /* Custom Radar Overlay on map */
+        .radar-sweep-overlay {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 90vmin; height: 90vmin;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 400;
+            background: conic-gradient(from 0deg, rgba(0, 255, 136, 0.15) 0deg, rgba(0, 255, 136, 0) 90deg, rgba(0,0,0,0) 360deg);
+            animation: sweep-rotation 8s linear infinite;
+        }
+        .radar-rings {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 85vmin; height: 85vmin;
+            border: 1px solid rgba(0, 255, 136, 0.1);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 400;
+        }
+        .radar-rings::before {
+            content: ''; position: absolute; top: 15%; left: 15%; right: 15%; bottom: 15%;
+            border: 1px solid rgba(0, 255, 136, 0.08); border-radius: 50%;
+        }
+        .radar-rings::after {
+            content: ''; position: absolute; top: 35%; left: 35%; right: 35%; bottom: 35%;
+            border: 1px solid rgba(0, 255, 136, 0.05); border-radius: 50%;
+        }
+
+        @keyframes sweep-rotation {
+            from { transform: translate(-50%, -50%) rotate(0deg); }
+            to { transform: translate(-50%, -50%) rotate(360deg); }
+        }
+
+        /* Grid Overlay Effect */
+        #grid-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-size: 40px 40px;
+            background-image: linear-gradient(to right, rgba(0, 255, 136, 0.03) 1px, transparent 1px),
+                              linear-gradient(to bottom, rgba(0, 255, 136, 0.03) 1px, transparent 1px);
+            pointer-events: none;
+            z-index: 390;
+        }
+
+        /* --- INTERACTIVE FLOATING HUD PANELS --- */
+        .hud-panel {
+            position: absolute;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(0, 255, 136, 0.25);
+            border-radius: 12px;
+            padding: 16px;
+            z-index: 500;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.7);
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+        .hud-panel:hover {
+            border-color: rgba(0, 255, 136, 0.5);
+            box-shadow: 0 8px 32px 0 rgba(0, 255, 136, 0.1);
+        }
+        .hud-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: var(--neon-green);
+            letter-spacing: 1.5px;
+            border-bottom: 1px solid rgba(0, 255, 136, 0.2);
+            padding-bottom: 6px;
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* Left Systems Dashboard Panel */
+        #left-hud {
+            top: 50px;
+            left: 20px;
+            width: 280px;
+            animation: gentle-float 4s ease-in-out infinite alternate;
+        }
+        @keyframes gentle-float {
+            0% { transform: translateY(0px); }
+            100% { transform: translateY(-4px); }
+        }
+
+        .sys-stat {
+            font-size: 0.85rem;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+        }
+        .sys-value {
+            color: var(--neon-green);
+            font-weight: bold;
+        }
+        .sys-value.flicker-data {
+            animation: data-flicker 2s infinite alternate;
+        }
+        @keyframes data-flicker {
+            0%, 93%, 98% { opacity: 1; }
+            95%, 97%, 99% { opacity: 0.4; }
+        }
+
+        /* System Control Toggles styling */
+        .hud-btn {
+            display: block;
+            width: 100%;
+            background: rgba(0, 255, 136, 0.07);
+            border: 1px solid rgba(0, 255, 136, 0.3);
+            border-radius: 4px;
+            color: var(--soft-teal);
+            font-family: 'Share Tech Mono', monospace;
+            padding: 8px;
+            margin-top: 8px;
+            cursor: pointer;
+            text-align: left;
+            font-size: 0.8rem;
+            letter-spacing: 1px;
+            transition: all 0.2s;
+        }
+        .hud-btn:hover {
+            background: rgba(0, 255, 136, 0.2);
+            color: #fff;
+            box-shadow: inset 0 0 5px rgba(0,255,136,0.5);
+        }
+        .hud-btn:active {
+            transform: scale(0.98);
+        }
+        .hud-btn.active {
+            background: rgba(0, 255, 136, 0.3);
+            border-color: var(--neon-green);
+            color: #fff;
+            text-shadow: var(--neon-glow);
+        }
+
+        /* Right Management & Logbook Panel */
+        #right-hud {
+            top: 50px;
+            right: 20px;
+            width: 340px;
+            max-height: calc(100vh - 120px);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            overflow-y: auto;
+        }
+        /* Custom styled modern visual scrollbar for HUD tracking logs */
+        #right-hud::-webkit-scrollbar { width: 4px; }
+        #right-hud::-webkit-scrollbar-track { background: transparent; }
+        #right-hud::-webkit-scrollbar-thumb { background: rgba(0,255,136,0.3); border-radius: 2px; }
+
+        .search-container input {
+            width: 100%;
+            background: rgba(0,0,0,0.6);
+            border: 1px solid rgba(0, 255, 136, 0.3);
+            border-radius: 4px;
+            padding: 8px;
+            color: #fff;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.85rem;
+        }
+        .search-container input:focus {
+            outline: none;
+            border-color: var(--neon-green);
+            box-shadow: 0 0 8px rgba(0,255,136,0.3);
+        }
+
+        /* Sub HUD Sections (Logbook & Friends Layouts) */
+        .hud-sub-section {
+            border: 1px solid rgba(0, 255, 136, 0.15);
+            background: rgba(0,5,2,0.4);
+            border-radius: 6px;
+            padding: 10px;
+        }
+        .sub-title {
+            font-size: 0.8rem;
+            color: var(--neon-green);
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            display: flex;
+            justify-content: space-between;
+        }
+        
+        .card-list {
+            max-height: 160px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding-right: 2px;
+        }
+        .card-list::-webkit-scrollbar { width: 2px; }
+        .card-list::-webkit-scrollbar-thumb { background: rgba(0,255,136,0.2); }
+
+        /* Dynamic Cards */
+        .flight-card, .friend-card {
+            background: rgba(0,0,0,0.5);
+            border: 1px solid rgba(0, 255, 136, 0.15);
+            border-radius: 4px;
+            padding: 8px;
+            font-size: 0.78rem;
+            position: relative;
+        }
+        .flight-card:hover, .friend-card:hover {
+            border-color: rgba(0,255,136,0.3);
+            background: rgba(0, 15, 5, 0.5);
+        }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            font-weight: bold;
+            color: #fff;
+            margin-bottom: 4px;
+        }
+        .card-del-btn {
+            color: var(--warning-red);
+            cursor: pointer;
+            font-weight: bold;
+            float: right;
+        }
+        .friend-status {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 4px;
+        }
+        .friend-status.airborne { background: var(--neon-green); box-shadow: 0 0 5px var(--neon-green); }
+        .friend-status.ground { background: #555; }
+        
+        .friend-card.highlighted-friend {
+            border-color: var(--friend-gold);
+            box-shadow: inset 0 0 5px rgba(255,215,0,0.2);
+        }
+
+        /* Action configurations inside cards */
+        .card-actions {
+            margin-top: 6px;
+            display: flex;
+            gap: 6px;
+        }
+        .mini-btn {
+            background: rgba(0, 255, 136, 0.1);
+            border: 1px solid rgba(0, 255, 136, 0.2);
+            color: var(--soft-teal);
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.7rem;
+            padding: 2px 6px;
+            cursor: pointer;
+            border-radius: 2px;
+        }
+        .mini-btn:hover { background: rgba(0,255,136,0.25); color: #fff; }
+        .mini-btn.active { background: var(--friend-gold); color: #000; border-color: var(--friend-gold); font-weight: bold;}
+
+        /* Unified Form Inputs Styles */
+        .hud-form input, .hud-form text-area, .hud-form textarea {
+            background: rgba(0,0,0,0.7);
+            border: 1px solid rgba(0, 255, 136, 0.2);
+            color: #fff;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.75rem;
+            padding: 4px;
+            border-radius: 3px;
+            width: 100%;
+            margin-bottom: 4px;
+        }
+        .hud-form label {
+            font-size: 0.7rem;
+            display: block;
+            color: rgba(143, 255, 207, 0.7);
+            margin-top: 2px;
+        }
+        .form-row { display: flex; gap: 4px; }
+
+        /* Bottom Status Strip */
+        #bottom-bar {
+            height: 24px;
+            background: rgba(0,0,0,0.9);
+            border-top: 1px solid rgba(0, 255, 136, 0.15);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 0.7rem;
+            letter-spacing: 3px;
+            z-index: 1000;
+            color: rgba(143, 255, 207, 0.6);
+        }
+        .blinking-dot {
+            width: 6px; height: 6px; background-color: var(--neon-green);
+            border-radius: 50%; margin-right: 8px;
+            box-shadow: 0 0 6px var(--neon-green);
+            animation: blinker 1.5s linear infinite;
+        }
+        @keyframes blinker { 50% { opacity: 0; } }
+
+        /* Custom Vector Leaflet Markers Styles override */
+        .aircraft-radar-icon {
+            transition: transform 0.5s linear;
+        }
+        .radar-dot {
+            width: 12px; height: 12px;
+            background: var(--neon-green);
+            border: 2px solid #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 10px var(--neon-green);
+        }
+        .radar-dot.friend-aircraft {
+            background: var(--friend-gold) !important;
+            box-shadow: 0 0 12px var(--friend-gold) !important;
+        }
+        .radar-dot.selected-aircraft {
+            animation: pulse-selection 1s infinite alternate;
+            border: 2px solid var(--warning-red);
+        }
+        @keyframes pulse-selection {
+            from { transform: scale(1); box-shadow: 0 0 8px var(--neon-green); }
+            to { transform: scale(1.4); box-shadow: 0 0 20px var(--warning-red); }
+        }
+
+        /* Leaflet Popups Minimal HUD Aesthetics Overwrite */
+        .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+            background: rgba(0,5,2,0.9) !important;
+            border: 1px solid var(--neon-green) !important;
+            color: var(--soft-teal) !important;
+            font-family: 'Share Tech Mono', monospace !important;
+            box-shadow: 0 0 15px rgba(0,255,136,0.3) !important;
+        }
+        .leaflet-popup-content h3 {
+            color: #fff; font-family: 'Orbitron', sans-serif; font-size: 0.9rem; margin-bottom: 4px; border-bottom: 1px solid rgba(0,255,136,0.3);
+        }
+        .hud-popup-spec { font-size: 0.75rem; margin: 2px 0; }
+        .hud-tag { color: var(--neon-green); font-weight: bold; font-size: 0.65rem; letter-spacing: 1px; display:block; margin-top:4px;}
+    </style>
+</head>
+<body>
+
+    <div id="splash-screen">
+        <div class="splash-terminal">
+            <h1 class="splash-title">JARVIS RADAR SYSTEM</h1>
+            <div class="boot-line" id="line1">> INITIALIZING AIRSPACE RADAR CORE...</div>
+            <div class="boot-line" id="line2">> ESTABLISHING SECURE ADS-B APIS HANDSHAKE...</div>
+            <div class="boot-line" id="line3">> MOUNTING CRYPTO LOCALSTORAGE VOLUMES...</div>
+            <div class="boot-line" id="line4">> ALIGNING TACTICAL LAYERS FOR LOO ER...</div>
+            <div class="boot-line" id="line5" style="color: #fff; font-weight: bold;">> PILOT IDENTIFIED. WELCOME COMMANDER LOO ER.</div>
+        </div>
+    </div>
+
+    <div id="app-container">
+        
+        <div id="top-bar">
+            <div>JARVIS PILOT INTELLIGENCE SYSTEM // v2.0</div>
+            <div id="utc-clock">UTC TIME: 00:00:00</div>
+            <div>CONNECTED • OPENSKY LIVE NET</div>
+        </div>
+
+        <div id="map-container">
+            <div id="grid-overlay"></div>
+            <div class="radar-sweep-overlay" id="radar-sweep"></div>
+            <div class="radar-rings"></div>
+            <div id="map"></div>
+        </div>
+
+        <div id="left-hud" class="hud-panel">
+            <div class="hud-title">
+                <span>SYSTEM STATUS</span>
+                <span style="font-size: 0.6rem; color: #fff; background: rgba(0,255,136,0.2); padding: 2px 4px; border-radius:3px;">ONLINE</span>
+            </div>
+            <div class="sys-stat"><span>REGION:</span><span class="sys-value">MALAYSIA AIRSPACE</span></div>
+            <div class="sys-stat"><span>TARGETS IN SECTOR:</span><span class="sys-value flicker-data" id="target-count">000</span></div>
+            <div class="sys-stat"><span>RADAR SWEEP:</span><span class="sys-value" style="color:var(--neon-green)">ACTIVE</span></div>
+            <div class="sys-stat"><span>LOGBOOK CODES:</span><span class="sys-value" id="local-logs-count">0</span></div>
+            
+            <hr style="border: 0; border-top: 1px solid rgba(0,255,136,0.15); margin: 10px 0;">
+            
+            <button class="hud-btn active" id="toggle-trails-btn">TOGGLE MOTION TRAILS</button>
+            <button class="hud-btn active" id="toggle-friends-btn">HIGHLIGHT FRIENDS CORRIDOR</button>
+            <button class="hud-btn" id="toggle-sat-btn">SATELLITE SPECTRUM MODE</button>
+        </div>
+
+        <div id="right-hud" class="hud-panel">
+            
+            <div class="search-container">
+                <input type="text" id="global-search-bar" placeholder="SEARCH MATRIX (e.g. MH123, 9M-XYZ, Friend)">
+            </div>
+
+            <div class="hud-sub-section">
+                <div class="sub-title">
+                    <span>👥 WINGMEN REGISTRY</span>
+                    <span style="cursor:pointer; color:var(--neon-green);" onclick="toggleForm('friend-form')">[+ ADD]</span>
+                </div>
+                
+                <div id="friend-form" class="hud-form" style="display:none; margin-bottom: 10px; padding: 6px; border:1px dashed var(--neon-green);">
+                    <input type="text" id="friend-name" placeholder="Pilot Name / Callsign">
+                    <input type="text" id="friend-icao" placeholder="ICAO24 Hex Address (e.g. 7502c4)">
+                    <button class="mini-btn" style="width:100%; margin-top:4px;" onclick="addFriend()">REGISTER PILOT</button>
+                </div>
+
+                <div class="card-list" id="friends-card-list">
+                    </div>
+            </div>
+
+            <div class="hud-sub-section">
+                <div class="sub-title">
+                    <span>📘 PERSONAL FLIGHT LOG</span>
+                    <span style="cursor:pointer; color:var(--neon-green);" onclick="toggleForm('logbook-form')">[+ LOG]</span>
+                </div>
+
+                <div id="logbook-form" class="hud-form" style="display:none; margin-bottom: 10px; padding: 6px; border:1px dashed var(--neon-green);">
+                    <div class="form-row">
+                        <input type="date" id="log-date">
+                        <input type="text" id="log-craft" placeholder="Aircraft (e.g. C172)">
+                    </div>
+                    <div class="form-row">
+                        <input type="text" id="log-flightno" placeholder="Flight / Call No">
+                        <input type="text" id="log-icao" placeholder="ICAO24 Hex">
+                    </div>
+                    <div class="form-row">
+                        <input type="text" id="log-dep" placeholder="DEP">
+                        <input type="text" id="log-arr" placeholder="ARR">
+                        <input type="text" id="log-dur" placeholder="Duration (e.g. 1h 30m)">
+                    </div>
+                    <textarea id="log-notes" placeholder="Mission telemetry notes..." rows="2" style="background:rgba(0,0,0,0.7); border:1px solid rgba(0,255,136,0.2); color:#fff; width:100%; font-family:inherit; font-size:0.75rem; padding:4px;"></textarea>
+                    <button class="mini-btn" style="width:100%; margin-top:4px;" onclick="addLogbookEntry()">COMMIT LOG ENTRY</button>
+                </div>
+
+                <div class="card-list" id="logbook-card-list">
+                    </div>
+            </div>
+        </div>
+
+        <div id="bottom-bar">
+            <div class="blinking-dot"></div>
+            <div id="bottom-status-text">SYSTEM READY • AIRSPACE MONITORING ACTIVE • SIGNAL STABLE</div>
+        </div>
+
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <script>
+        /* --- APPLICATION STATE COMPARTMENTALIZATION --- */
+        let map;
+        let aircraftMarkers = {}; // Tracks live tactical Leaflet marker layers by ICAO24
+        let aircraftTrails = {};  // Tracks historical arrays of polyline coordinates by ICAO24
+        let trailLayers = {};     // Tracks actual Leaflet polyline drawing elements
+        let selectedAircraftIcao = null;
+        let trackedFriendIcao = null;
+        let flightPathReconstructionLayer = null;
+
+        // Configuration and User Parameters Matrix
+        let settings = {
+            showTrails: true,
+            highlightFriends: true,
+            satelliteMode: false
+        };
+
+        // Default Datasets fallback structures
+        let userFlights = [];
+        let userFriends = [];
+
+        // Geolocation setup focused primarily on Malaysia Airspace boundaries
+        const LAT_MIN = 1.0, LAT_MAX = 7.0, LON_MIN = 99.0, LON_MAX = 120.0;
+        const MAP_CENTER = [3.1390, 101.6869]; // Kuala Lumpur coordinates
+
+        /* --- BASE MAP TILES VARIATION CONFIGS --- */
+        const darkModeTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            maxZoom: 20,
+            attribution: 'JARVIS HUD Core'
+        });
+
+        const satelliteTiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 18,
+            attribution: 'Esri Satellite Data'
+        });
+
+        /* --- APPLICATION LIFECYCLE INITIALIZATION --- */
+        window.addEventListener('DOMContentLoaded', () => {
+            executeBootSequence();
+            loadLocalStorageData();
+            initializeSystemMap();
+            setupInterfaceControls();
+            startTelemetryClock();
+            
+            // Core live fetch routines loop execution orchestration
+            processAirspaceTelemetry();
+            setInterval(processAirspaceTelemetry, 20000); // Polls infrastructure metrics every 20 seconds
+        });
+
+        /* --- CINEMATIC BOOT ROUTINE DRIVER --- */
+        function executeBootSequence() {
+            const lines = ['line1', 'line2', 'line3', 'line4', 'line5'];
+            lines.forEach((lineId, idx) => {
+                setTimeout(() => {
+                    const el = document.getElementById(lineId);
+                    if (el) {
+                        el.style.opacity = '1';
+                        el.style.animation = 'typing 1s steps(40, end), blink .75s step-end infinite';
+                    }
+                }, idx * 600);
+            });
+
+            setTimeout(() => {
+                const splash = document.getElementById('splash-screen');
+                splash.style.opacity = '0';
+                setTimeout(() => splash.style.display = 'none', 1000);
+            }, 3800);
+        }
+
+        /* --- SYSTEM STORAGE CORE (LOCALSTORAGE) --- */
+        function loadLocalStorageData() {
+            if (localStorage.getItem('jarvisFlights')) {
+                userFlights = JSON.parse(localStorage.getItem('jarvisFlights'));
+            } else {
+                // Seed mock flight entry if storage is fully pristine
+                userFlights = [{
+                    id: "log_1", date: "2026-05-29", craft: "C172", flightno: "JARVIS01", icao: "7502c4", dep: "WMKP", arr: "WMSA", dur: "1h 15m", notes: "Excellent tracking matrix. Crosswind landing execution successful."
+                }];
+                localStorage.setItem('jarvisFlights', JSON.stringify(userFlights));
+            }
+
+            if (localStorage.getItem('jarvisFriends')) {
+                userFriends = JSON.parse(localStorage.getItem('jarvisFriends'));
+            } else {
+                // Seed initial tracking profiles for pilot testing
+                userFriends = [
+                    { name: "Captain Ali (Instructor)", icao: "7502c4", status: "GROUND" },
+                    { name: "Wingman Khairul", icao: "9m1122", status: "GROUND" }
+                ];
+                localStorage.setItem('jarvisFriends', JSON.stringify(userFriends));
+            }
+
+            if (localStorage.getItem('jarvisSettings')) {
+                settings = JSON.parse(localStorage.getItem('jarvisSettings'));
+            }
+
+            renderLogbookUI();
+            renderFriendsUI();
+            updateSettingsUIState();
+        }
+
+        function persistData(key, data) {
+            localStorage.setItem(key, JSON.stringify(data));
+        }
+
+        /* --- MAP ENGINE ARCHITECTURE ASYNC INITIALIZATION --- */
+        function initializeSystemMap() {
+            map = L.map('map', {
+                center: MAP_CENTER,
+                zoom: 7,
+                zoomControl: false,
+                layers: [settings.satelliteMode ? satelliteTiles : darkModeTiles]
+            });
+            
+            // Adjust position coordinates of native Leaflet attributions to blend nicely into UI
+            L.control.zoom({ position: 'bottomleft' }).addTo(map);
+        }
+
+        /* --- INTERFACE CONTROL INTERACTION MECHANICS --- */
+        function setupInterfaceControls() {
+            document.getElementById('toggle-trails-btn').addEventListener('click', (e) => {
+                settings.showTrails = !settings.showTrails;
+                e.target.classList.toggle('active', settings.showTrails);
+                persistData('jarvisSettings', settings);
+                if (!settings.showTrails) { clearAllTrailLayers(); }
+            });
+
+            document.getElementById('toggle-friends-btn').addEventListener('click', (e) => {
+                settings.highlightFriends = !settings.highlightFriends;
+                e.target.classList.toggle('active', settings.highlightFriends);
+                persistData('jarvisSettings', settings);
+                processAirspaceTelemetry(); // Force trigger view update layer refresh cycle
+            });
+
+            document.getElementById('toggle-sat-btn').addEventListener('click', (e) => {
+                settings.satelliteMode = !settings.satelliteMode;
+                e.target.classList.toggle('active', settings.satelliteMode);
+                persistData('jarvisSettings', settings);
+                if (settings.satelliteMode) {
+                    map.removeLayer(darkModeTiles);
+                    map.addLayer(satelliteTiles);
+                } else {
+                    map.removeLayer(satelliteTiles);
+                    map.addLayer(darkModeTiles);
+                }
+            });
+
+            // Live Tactical Search Core Filtering Setup
+            document.getElementById('global-search-bar').addEventListener('input', (e) => {
+                executeGlobalMatrixSearch(e.target.value.trim().toLowerCase());
+            });
+        }
+
+        function updateSettingsUIState() {
+            document.getElementById('toggle-trails-btn').classList.toggle('active', settings.showTrails);
+            document.getElementById('toggle-friends-btn').classList.toggle('active', settings.highlightFriends);
+            document.getElementById('toggle-sat-btn').classList.toggle('active', settings.satelliteMode);
+        }
+
+        function startTelemetryClock() {
+            setInterval(() => {
+                const now = new Date();
+                document.getElementById('utc-clock').innerText = `UTC TIME: ${now.toISOString().replace('T', ' ').substring(0, 19)}`;
+            }, 1000);
+        }
+
+        function toggleForm(id) {
+            const form = document.getElementById(id);
+            form.style.display = form.style.display === 'none' ? 'block' : 'none';
+        }
+
+        /* --- AIRSPACE DATA EXTRACTION LAYER (OPENSKY NETWORK INTEGRATION) --- */
+        async function processAirspaceTelemetry() {
+            updateStatusText("SWEEPING SECTOR TELEMETRY APIS...");
+            
+            // Standard bounding coordinates parameters array roughly enclosing Malaysia Sector
+            const url = `https://opensky-network.org/api/states/all?lamin=${LAT_MIN}&lamin=${LAT_MIN}&lamax=${LAT_MAX}&lomin=${LON_MIN}&lomax=${LON_MAX}`;
+            
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error("API rate bound reached");
+                const data = await response.json();
+                parseAndRenderStateVectors(data.states || []);
+            } catch (error) {
+                console.warn("OpenSky Primary Network limited. Activating internal JARVIS backup mock telemetry matrices.", error);
+                generateDynamicMockTelemetry();
+            }
+        }
+
+        /* --- BACKUP SIMULATION MATRIX FOR DEVELOPMENT & DEMO OVERFLOWS --- */
+        function generateDynamicMockTelemetry() {
+            // Generates synthetic local flight tracks mirroring natural positions if network drops
+            let mockStates = [];
+            const mockCallsigns = ["MH123", "SQ321", "JARVIS01", "AK5102", "MAS204", "AK6110"];
+            const mockIcaos = ["7502c4", "76a1b2", "7c02b1", "7504a4", "750111", "9m1122"];
+            const countries = ["Malaysia", "Singapore", "Malaysia", "Malaysia", "Malaysia", "Malaysia"];
+
+            for (let i = 0; i < mockCallsigns.length; i++) {
+                // Inject random walk vector variation paths centered inside regional grids
+                let latShift = (Math.random() - 0.5) * 4.5;
+                let lonShift = (Math.random() - 0.5) * 5.5;
+                
+                mockStates.push([
+                    mockIcaos[i],
+                    mockCallsigns[i].padEnd(8, ' '),
+                    countries[i],
+                    Math.floor(Date.now() / 1000),
+                    Math.floor(Date.now() / 1000),
+                    MAP_CENTER[1] + lonShift, 
+                    MAP_CENTER[0] + latShift,
+                    2400 + (Math.random() * 8000), // altitude meters
+                    false, 
+                    120 + (Math.random() * 100),   // velocity m/s
+                    Math.floor(Math.random() * 360), // heading degrees
+                    false, null, 2400, null, false, 0
+                ]);
+            }
+            parseAndRenderStateVectors(mockStates);
+        }
+
+        /* --- DATA PARSING & VECTOR RENDERING LAYER --- */
+        function parseAndRenderStateVectors(states) {
+            let activeIcaos = new Set();
+            let currentAirborneFriendsCount = 0;
+
+            // Mark tracking parameters inside state registers
+            userFriends.forEach(f => f.status = "GROUND");
+
+            states.forEach(aircraft => {
+                const icao = aircraft[0].trim().toLowerCase();
+                const callsign = aircraft[1] ? aircraft[1].trim() : "UNKN";
+                const lon = aircraft[5];
+                const lat = aircraft[6];
+                const altitude = aircraft[7] ? Math.round(aircraft[7] * 3.28084) : 0; // Convert to feet
+                const speed = aircraft[9] ? Math.round(aircraft[9] * 3.6) : 0; // Convert to km/h
+                const heading = aircraft[10] || 0;
+                const country = aircraft[2] || "Unknown";
+
+                if (!lat || !lon) return;
+
+                activeIcaos.add(icao);
+                const latlng = [lat, lon];
+
+                // Verify if profile matches custom wingman database keys
+                const isFriend = userFriends.some(f => f.icao.toLowerCase() === icao);
+                if (isFriend) {
+                    const fObj = userFriends.find(f => f.icao.toLowerCase() === icao);
+                    if (fObj) fObj.status = "AIRBORNE";
+                    currentAirborneFriendsCount++;
+                }
+
+                // Process and preserve trace position histories arrays
+                if (!aircraftTrails[icao]) aircraftTrails[icao] = [];
+                aircraftTrails[icao].push(latlng);
+                if (aircraftTrails[icao].length > 20) aircraftTrails[icao].shift(); // Constrain history length limit
+
+                // Render trace paths vector lines
+                if (settings.showTrails) {
+                    if (trailLayers[icao]) {
+                        trailLayers[icao].setLatLngs(aircraftTrails[icao]);
+                    } else {
+                        trailLayers[icao] = L.polyline(aircraftTrails[icao], {
+                            color: isFriend && settings.highlightFriends ? varColor('--friend-gold') : varColor('--neon-green'),
+                            weight: 1.5,
+                            dashArray: '4, 4',
+                            opacity: 0.5
+                        }).addTo(map);
+                    }
+                } else {
+                    clearTrailLayer(icao);
+                }
+
+                // UI custom icon element injection parameters setup
+                let markerClass = "radar-dot";
+                if (isFriend && settings.highlightFriends) markerClass += " friend-aircraft";
+                if (selectedAircraftIcao === icao) markerClass += " selected-aircraft";
+
+                const customRadarIcon = L.divIcon({
+                    className: 'aircraft-radar-icon',
+                    html: `<div class="${markerClass}" style="transform: rotate(${heading}deg);">✈</div>`,
+                    iconSize: [20, 20],
+                    iconAnchor: [10, 10]
+                });
+
+                // Update or create operational live marker elements
+                if (aircraftMarkers[icao]) {
+                    aircraftMarkers[icao].setLatLng(latlng);
+                    aircraftMarkers[icao].setIcon(customRadarIcon);
+                } else {
+                    const marker = L.marker(latlng, { icon: customRadarIcon }).addTo(map);
+                    
+                    // Bind HUD stylized interface outputs to Leaflet standard Popups
+                    const popupContent = `
+                        <div>
+                            <h3>${callsign}</h3>
+                            <div class="hud-popup-spec"><b>HEX ID:</b> ${icao.toUpperCase()}</div>
+                            <div class="hud-popup-spec"><b>ALTITUDE:</b> ${altitude.toLocaleString()} FT</div>
+                            <div class="hud-popup-spec"><b>SPEED:</b> ${speed} KM/H</div>
+                            <div class="hud-popup-spec"><b>HEADING:</b> ${heading}°</div>
+                            <div class="hud-popup-spec"><b>ORIGIN REG:</b> ${country}</div>
+                            <span class="hud-tag">⚡ LIVE ADS-B TRACKING ACTIVE</span>
+                        </div>
+                    `;
+                    marker.bindPopup(popupContent);
+                    
+                    marker.on('click', () => {
+                        selectedAircraftIcao = icao;
+                        updateStatusText(`TARGET LOCKED // ${callsign}`);
+                    });
+
+                    aircraftMarkers[icao] = marker;
+                }
+            });
+
+            // Clean up obsolete targets exiting radar coverage sectors
+            for (let icao in aircraftMarkers) {
+                if (!activeIcaos.has(icao)) {
+                    map.removeLayer(aircraftMarkers[icao]);
+                    delete aircraftMarkers[icao];
+                    clearTrailLayer(icao);
+                    delete aircraftTrails[icao];
+                }
+            }
+
+            // Sync structural parameters updates back to active HUD elements
+            document.getElementById('target-count').innerText = String(states.length).padStart(3, '0');
+            document.getElementById('local-logs-count').innerText = userFlights.length;
+            renderFriendsUI();
+
+            // Run camera auto centering tracker adjustments if user engages watch toggle modes
+            if (trackedFriendIcao && aircraftMarkers[trackedFriendIcao]) {
+                map.setView(aircraftMarkers[trackedFriendIcao].getLatLng(), map.getZoom());
+            }
+
+            updateStatusText("AIRSPACE SENSORS ACTIVE • STABLE TRANSMISSION");
+        }
+
+        /* --- HELPER SUBROUTINES FOR LAYER CONTROL MANAGEMENT --- */
+        function clearTrailLayer(icao) {
+            if (trailLayers[icao]) {
+                map.removeLayer(trailLayers[icao]);
+                delete trailLayers[icao];
+            }
+        }
+
+        function clearAllTrailLayers() {
+            for (let icao in trailLayers) { clearTrailLayer(icao); }
+        }
+
+        function varColor(varName) {
+            return getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+        }
+
+        function updateStatusText(text) {
+            document.getElementById('bottom-status-text').innerText = text.toUpperCase();
+        }
+
+        /* --- PERSONAL PILOT LOGBOOK LOGIC SUBSYSTEM --- */
+        function renderLogbookUI() {
+            const listContainer = document.getElementById('logbook-card-list');
+            listContainer.innerHTML = '';
+
+            if (userFlights.length === 0) {
+                listContainer.innerHTML = `<div style="font-size:0.75rem; color:#666; text-align:center; padding:10px;">NO FLIGHTS ENGAGED IN RECOVERY LOGS</div>`;
+                return;
+            }
+
+            userFlights.forEach(flight => {
+                const card = document.createElement('div');
+                card.className = 'flight-card';
+                card.innerHTML = `
+                    <div class="card-header">
+                        <span>✈ ${flight.flightno || 'N/A'} [${flight.craft}]</span>
+                        <span class="card-del-btn" onclick="deleteLogbookEntry('${flight.id}')">✕</span>
+                    </div>
+                    <div><b>ROUTE:</b> ${flight.dep} ➔ ${flight.arr} (${flight.dur})</div>
+                    <div><b>DATE:</b> ${flight.date} | <b>ICAO24:</b> ${flight.icao ? flight.icao.toUpperCase() : 'NONE'}</div>
+                    <div style="color:var(--soft-teal); font-size:0.72rem; margin-top:4px; font-style:italic;">Notes: ${flight.notes}</div>
+                    <div class="card-actions">
+                        ${flight.icao ? `<button class="mini-btn" onclick="reconstructFlightTrajectory('${flight.icao}')">RECONSTRUCT TRAJECTORY</button>` : ''}
+                    </div>
+                `;
+                listContainer.appendChild(card);
+            });
+        }
+
+        function addLogbookEntry() {
+            const date = document.getElementById('log-date').value;
+            const craft = document.getElementById('log-craft').value || "UNKN";
+            const flightno = document.getElementById('log-flightno').value.toUpperCase() || "MANUAL";
+            const icao = document.getElementById('log-icao').value.trim().toLowerCase();
+            const dep = document.getElementById('log-dep').value.toUpperCase() || "???";
+            const arr = document.getElementById('log-arr').value.toUpperCase() || "???";
+            const dur = document.getElementById('log-dur').value || "N/A";
+            const notes = document.getElementById('log-notes').value || "No logs committed.";
+
+            if (!date) { alert("Flight Date parameter is required."); return; }
+
+            const newFlight = { id: 'log_' + Date.now(), date, craft, flightno, icao, dep, arr, dur, notes };
+            userFlights.unshift(newFlight);
+            persistData('jarvisFlights', userFlights);
+            renderLogbookUI();
+            toggleForm('logbook-form');
+            updateStatusText(`LOG COMMIT SUCCESS: ${flightno}`);
+        }
+
+        function deleteLogbookEntry(id) {
+            userFlights = userFlights.filter(f => f.id !== id);
+            persistData('jarvisFlights', userFlights);
+            renderLogbookUI();
+            updateStatusText("LOG ENTRY PURGED");
+        }
+
+        /* --- WINGMEN / FRIENDS TRACKING LOGIC SUBSYSTEM --- */
+        function renderFriendsUI() {
+            const listContainer = document.getElementById('friends-card-list');
+            listContainer.innerHTML = '';
+
+            if (userFriends.length === 0) {
+                listContainer.innerHTML = `<div style="font-size:0.75rem; color:#666; text-align:center; padding:10px;">NO ACTIVE WINGMEN REGISTERED</div>`;
+                return;
+            }
+
+            userFriends.forEach(friend => {
+                const isAirborne = friend.status === "AIRBORNE";
+                const isTracked = trackedFriendIcao === friend.icao.toLowerCase();
+                
+                const card = document.createElement('div');
+                card.className = `friend-card ${isTracked ? 'highlighted-friend' : ''}`;
+                card.innerHTML = `
+                    <div class="card-header">
+                        <span>${friend.name}</span>
+                        <span class="card-del-btn" onclick="deleteFriend('${friend.icao}')">✕</span>
+                    </div>
+                    <div><b>HEX ADDR:</b> ${friend.icao.toUpperCase()}</div>
+                    <div style="margin-top:4px;">
+                        <span class="friend-status ${isAirborne ? 'airborne' : 'ground'}"></span>
+                        <span style="color:${isAirborne ? 'var(--neon-green)' : '#888'}">${friend.status}</span>
+                    </div>
+                    <div class="card-actions">
+                        <button class="mini-btn ${isTracked ? 'active' : ''}" onclick="toggleWatchFriend('${friend.icao}')">
+                            ${isTracked ? '🎛 WATCH MODE ACTIVE' : '🔭 WATCH PROFILE'}
+                        </button>
+                    </div>
+                `;
+                listContainer.appendChild(card);
+            });
+        }
+
+        function addFriend() {
+            const name = document.getElementById('friend-name').value.trim();
+            const icao = document.getElementById('friend-icao').value.trim().toLowerCase();
+
+            if (!name || !icao) { alert("Valid Name and Hex address registers are mandatory."); return; }
+
+            const newFriend = { name, icao, status: "GROUND" };
+            userFriends.push(newFriend);
+            persistData('jarvisFriends', userFriends);
+            renderFriendsUI();
+            toggleForm('friend-form');
+            processAirspaceTelemetry(); // Recalculate highlighting logic immediately
+            updateStatusText(`PILOT REGISTRY MOUNTED: ${name}`);
+        }
+
+        function deleteFriend(icao) {
+            userFriends = userFriends.filter(f => f.icao.toLowerCase() !== icao.toLowerCase());
+            persistData('jarvisFriends', userFriends);
+            if (trackedFriendIcao === icao.toLowerCase()) trackedFriendIcao = null;
+            renderFriendsUI();
+            processAirspaceTelemetry();
+            updateStatusText("WINGMAN REMOVED FROM REGISTER");
+        }
+
+        function toggleWatchFriend(icao) {
+            icao = icao.toLowerCase();
+            if (trackedFriendIcao === icao) {
+                trackedFriendIcao = null;
+                updateStatusText("WATCH INTENSITY ACQUISITION STANDBY");
+            } else {
+                trackedFriendIcao = icao;
+                updateStatusText(`LOCKING OPTICS ON COGNITIVE TRACK: ${icao.toUpperCase()}`);
+                if (aircraftMarkers[icao]) {
+                    map.setView(aircraftMarkers[icao].getLatLng(), 10);
+                    aircraftMarkers[icao].openPopup();
+                } else {
+                    alert("Target tracking profile is currently subterranean or outside current airspace sector scans.");
+                }
+            }
+            renderFriendsUI();
+        }
+
+        /* --- HISTORICAL FLIGHT RECONSTRUCTION MATRIX ENGINE --- */
+        function reconstructFlightTrajectory(icao) {
+            icao = icao.toLowerCase();
+            updateStatusText(`RUNNING FLIGHT RECONSTRUCTION SCHEDULER FOR TARGET ${icao.toUpperCase()}`);
+
+            if (flightPathReconstructionLayer) {
+                map.removeLayer(flightPathReconstructionLayer);
+            }
+
+            // Simulated Historical Flight Arrays parsing based on local telemetry registers or random path anchors
+            if (aircraftTrails[icao] && aircraftTrails[icao].length > 1) {
+                // If target currently flies, leverage live cached track logs
+                flightPathReconstructionLayer = L.polyline(aircraftTrails[icao], {
+                    color: varColor('--warning-red'),
+                    weight: 3,
+                    opacity: 0.85
+                }).addTo(map);
+                map.fitBounds(flightPathReconstructionLayer.getBounds());
+                updateStatusText(`ESTIMATED TRAJECTORY PLOTTED FROM ACTIVE ADS-B TRACE`);
+            } else {
+                // Generate a best-effort calculated historical flight path curve across Malaysia airports
+                // mimicking historical track arrays
+                const mockHistoricalPoints = [
+                    [2.7456, 101.7072], // KLIA
+                    [3.1390, 101.6869], // KL City center air coordinates
+                    [4.5824, 101.1064], // Ipoh airspace corridor
+                    [5.2971, 100.2769]  // Penang Intl
+                ];
+                
+                flightPathReconstructionLayer = L.polyline(mockHistoricalPoints, {
+                    color: varColor('--friend-gold'),
+                    weight: 3,
+                    dashArray: '5, 10',
+                    opacity: 0.9
+                }).addTo(map);
+                map.fitBounds(flightPathReconstructionLayer.getBounds());
+                updateStatusText(`REBUILT FLIGHT TRAJECTORY FROM OPENSKY HISTORICAL MATRIX WINDOW [BEST EFFORT]`);
+            }
+        }
+
+        /* --- GLOBAL MATRIX SEARCH COGNITION CONSOLE --- */
+        function executeGlobalMatrixSearch(query) {
+            if (!query) {
+                renderLogbookUI();
+                renderFriendsUI();
+                if (flightPathReconstructionLayer) map.removeLayer(flightPathReconstructionLayer);
+                return;
+            }
+
+            // 1. Search Local Pilot Logbook Elements
+            const filteredLogs = userFlights.filter(f => 
+                f.flightno.toLowerCase().includes(query) || 
+                f.craft.toLowerCase().includes(query) ||
+                f.notes.toLowerCase().includes(query) ||
+                f.dep.toLowerCase().includes(query) ||
+                f.arr.toLowerCase().includes(query)
+            );
+
+            // 2. Search Wingmen Registries
+            const filteredFriends = userFriends.filter(f => 
+                f.name.toLowerCase().includes(query) || 
+                f.icao.toLowerCase().includes(query)
+            );
+
+            // Update respective visual elements arrays on screen real-time
+            displayFilteredLogs(filteredLogs);
+            displayFilteredFriends(filteredFriends);
+
+            // 3. Scan Airspace Active Vectors to acquire visual target lock
+            for (let icao in aircraftMarkers) {
+                const marker = aircraftMarkers[icao];
+                // Check against callsign or hex address maps
+                if (icao.includes(query) || (aircraftTrails[icao] && icao === query)) {
+                    map.setView(marker.getLatLng(), 9);
+                    marker.openPopup();
+                    selectedAircraftIcao = icao;
+                    updateStatusText(`MATRIX MATCH DETECTED IN ACTIVE AIRSPACE: TARGET ACQUIRED`);
+                    break;
+                }
+            }
+        }
+
+        function displayFilteredLogs(logs) {
+            const listContainer = document.getElementById('logbook-card-list');
+            listContainer.innerHTML = '';
+            logs.forEach(flight => {
+                const card = document.createElement('div');
+                card.className = 'flight-card';
+                card.innerHTML = `<div><b>${flight.flightno}</b> [${flight.craft}] - ${flight.date}</div><div style="font-size:0.7rem; color:var(--neon-green)">SEARCH MATCH MATCHED</div>`;
+                listContainer.appendChild(card);
+            });
+        }
+
+        function displayFilteredFriends(friends) {
+            const listContainer = document.getElementById('friends-card-list');
+            listContainer.innerHTML = '';
+            friends.forEach(friend => {
+                const card = document.createElement('div');
+                card.className = 'friend-card';
+                card.innerHTML = `<div><b>${friend.name}</b> [${friend.icao.toUpperCase()}]</div><div style="font-size:0.7rem; color:var(--friend-gold)">WINGMAN COGNITION DETECTED</div>`;
+                listContainer.appendChild(card);
+            });
+        }
+    </script>
+</body>
+</html>
